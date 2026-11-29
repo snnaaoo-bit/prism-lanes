@@ -109,7 +109,7 @@ kbd{display:inline-block;min-width:1.4em;text-align:center;padding:0 5px;border-
 <script>
 'use strict';
 /* ========= 基本の設定 ========= */
-const APP_VERSION = 'v1.1.0';
+const APP_VERSION = 'v1.2.0';
 const LANES = 6;
 const KEYS = ['KeyS','KeyD','KeyF','KeyJ','KeyK','KeyL'];
 const KEY_LABELS = ['S','D','F','J','K','L'];
@@ -126,6 +126,8 @@ const SONGS = [
   {id:'candy',   title:'Candy Hop',        bpm:150, root:60, scale:'major', prog:[0,5,3,4], seed:4409, color:'#ffb347', lead:'square',   levels:[6,14,24], style:{arp:true,clap:true,bass:'pump'}},
   {id:'parade',  title:'Sunny Parade',     bpm:126, root:65, scale:'major', prog:[0,3,4,3], seed:5501, color:'#ffe14d', lead:'sawtooth', levels:[4,12,21], style:{swing:.33,clap:true,bass:'bounce'}},
   {id:'lantern', title:'Lantern Festival', bpm:144, root:62, scale:'penta', prog:[0,3,1,4], seed:6607, color:'#ff6b4a', lead:'triangle', levels:[7,16,26], style:{drums:'taiko',vib:true,clap:true}},
+  // v1.2.0: アニメ主題歌風。速いテンポ・王道進行（IV→V→iii→vi）・サビで和音の刻み・最後のサビで半音上げる転調。stab=和音の刻み keyUp=転調の半音数
+  {id:'brave',   title:'Brave Horizon',    bpm:176, root:64, scale:'major', prog:[3,4,2,5], seed:7717, color:'#5ef0a0', lead:'sawtooth', levels:[8,17,29], style:{clap:true,bass:'pump',stab:true,keyUp:1}},
 ];
 const DIFFS = [
   // gap=ノートの最小間隔(拍) hold=長押しにする音の長さ(拍) chord=同時押しの確率 w=幅1/2/3の割合 fill=ドラムに合わせて足す割合
@@ -182,7 +184,8 @@ function buildSong(song, diff){
   const rng=mulberry32(song.seed);
   const spb=60/song.bpm, bar=spb*4, s16=spb/4, sc=SCALES[song.scale], N=sc.length;
   const st=song.style||{}, taiko=st.drums==='taiko', sw=(st.swing||0)*s16;
-  const dm=d=>song.root+12*Math.floor(d/N)+sc[((d%N)+N)%N];
+  let ks=0; // 転調でずらす半音の数（最後のサビだけ上げる曲で使う）
+  const dm=d=>song.root+ks+12*Math.floor(d/N)+sc[((d%N)+N)%N];
   const liftB=Math.round(2*N/7), degLo=Math.round(3*N/7), degSpan=Math.round(16*N/7)+liftB-degLo;
   const A=genPhrase(rng,TPL_A,song.prog,0,N), B=genPhrase(rng,TPL_B,song.prog,liftB,N);
   const layout=[];
@@ -195,6 +198,8 @@ function buildSong(song, diff){
   layout.forEach(([sec,i],bi)=>{
     // swing: 裏の16分を少し後ろにずらして跳ねるリズムにする（0なら従来どおり）
     const ch=song.prog[i%4], t0=LEAD_IN+bi*bar, at=s=>t0+s*s16+(s%2?sw:0);
+    // keyUp: 2回目のサビ（B）から最後まで、キーを半音×keyUp だけ上げる
+    ks=(st.keyUp&&bi>=4+8*3)?st.keyUp:0;
     const pad=(t,c,d)=>[0,2,4].forEach(o=>E(t,'pad',{m:dm(c+o)-12,d:d||bar}));
     // 和太鼓風の曲は、キックの代わりに低い太鼓、スネアの代わりに高い太鼓＋ふちを叩く音
     const kick=t=>taiko?E(t,'tom',{f:85}):E(t,'kick');
@@ -222,6 +227,8 @@ function buildSong(song, diff){
       else if(sec==='A')[0,4,8,12].forEach(s=>E(at(s),'bass',{m:root,d:spb*.9}));
       else for(let s=0;s<16;s+=2)E(at(s),'bass',{m:root+(s%4?12:0),d:s16*1.8});
       // アルペジオ: 和音の音を上下にきらきら鳴らす（A は8分、B は16分）
+      // stab: サビ（B）で裏拍にピアノのような和音を刻む
+      if(st.stab&&sec==='B')[2,6,10,14].forEach(s=>[0,2,4].forEach(o=>E(at(s),'stab',{m:dm(ch+o),d:s16*1.3})));
       if(st.arp)for(let s=0;s<16;s+=(sec==='A'?2:1))E(at(s),'arp',{m:dm(ch+[0,2,4,N][s%4])+12,d:s16*.6});
       pad(t0,ch);
       (sec==='A'?A:B)[i].forEach(n=>{
@@ -341,6 +348,7 @@ function playEv(e,t){
     case 'pad':tone(t,e.m,e.d,'sawtooth',.03,1100,.15);break;
     case 'clap':{const v=e.v||1;[0,.012,.024].forEach(o=>noise(t+o,.09,1400,'bandpass',.5*v));break;}
     case 'arp':tone(t,e.m,e.d,'square',.045,4200,.003);break;
+    case 'stab':tone(t,e.m,e.d,'triangle',.07,3000,.003);break;
     case 'tom':{const v=e.v||1,o=actx.createOscillator(),g=actx.createGain();o.frequency.setValueAtTime(e.f*1.6,t);o.frequency.exponentialRampToValueAtTime(e.f,t+.06);g.gain.setValueAtTime(.85*v,t);g.gain.exponentialRampToValueAtTime(.001,t+.45);o.connect(g).connect(master);o.start(t);o.stop(t+.47);break;}
     case 'rim':noise(t,.03,3200,'bandpass',.5*(e.v||1));break;
   }
