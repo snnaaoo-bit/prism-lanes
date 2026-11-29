@@ -30,6 +30,19 @@ PERFECT ±50ms / GREAT ±100ms / GOOD ±150ms / それより外は MISS。
 - `SONGS`: 曲（BPM・調・和音の進行・乱数の種・曲調 `style`）。種が同じなら毎回同じ曲と譜面
   - 曲: Aurora Drive / Petal Signal / Nebula Rush / Candy Hop / Sunny Parade / Lantern Festival / Brave Horizon
   - `style`: `arp` アルペジオ、`clap` 手拍子、`bass` 'pump'・'bounce'、`swing` 跳ね（0〜0.5）、`drums:'taiko'` 和太鼓風、`vib` 笛のような揺れ、`stab` サビの和音の刻み、`keyUp` 2回目のサビからの転調（半音の数）
+- 楽器は曲の `inst`（lead / bass / pad / kit）で指定。中身は `VOICES` と `KITS`。`level` は曲ごとの音量
+
+| 曲 | リード | ベース | 伴奏の和音 | ドラム |
+|---|---|---|---|---|
+| Aurora Drive | 重ねたシンセ | シンセベース | ストリングス | 電子ドラム |
+| Petal Signal | グロッケン | ウッドベース | 電子ピアノ | 軽いドラム |
+| Nebula Rush | はじくシンセ | 金属的なベース | 合唱 | クラブ風 |
+| Candy Hop | ゲーム機風 | ゲーム機風 | ゲーム機風 | ゲーム機風 |
+| Sunny Parade | ブラス | チューバ | オルガン | マーチ |
+| Lantern Festival | 笛 | 琴 | 笙（しょう） | 和太鼓 |
+| Brave Horizon | 歪んだギター | ピック弾き | ストリングス＋ピアノ | ロック |
+
+- 曲選びで曲を押すと試し聞き（最初のサビ12秒）
 - EASY はノートがゆっくり流れる（`DIFFS` の `spd`）
 - `DIFFS`: 難易度ごとの譜面の作り方（最小間隔・長押しの割合・同時押し・幅・ドラムから足す割合）
 - 譜面はメロディ＋ドラムから自動で作る。レーンは音の高さで決める

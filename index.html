@@ -16,6 +16,11 @@ canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh}
 .songs{display:flex;flex-direction:column;gap:8px}
 .song{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.05);border:2px solid transparent;cursor:pointer}
 .song.sel{border-color:var(--c);background:rgba(255,255,255,.1)}
+.hint{text-align:center;font-size:12px;color:#99a;margin:-8px 0 10px}
+.song .np{color:var(--c);font-weight:800}
+.song.playing .dot{animation:beat .5s ease-in-out infinite alternate}
+@keyframes beat{to{transform:scale(1.5)}}
+@media(prefers-reduced-motion:reduce){.song.playing .dot{animation:none}}
 .song .dot{width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c)}
 .song .nm{font-weight:700;font-size:17px}
 .song .meta{font-size:12px;color:#99a}
@@ -52,6 +57,7 @@ kbd{display:inline-block;min-width:1.4em;text-align:center;padding:0 5px;border-
   <div class="panel">
     <h1 class="logo">PRISM<span>LANES</span></h1>
     <p class="sub">6レーンのリズムゲーム</p>
+    <div class="hint">曲を押すと試し聞きできます（もう一度押すと止まります）</div>
     <div id="songs" class="songs"></div>
     <div id="diffs" class="diffs"></div>
     <button id="startBtn" class="big">START</button>
@@ -109,7 +115,7 @@ kbd{display:inline-block;min-width:1.4em;text-align:center;padding:0 5px;border-
 <script>
 'use strict';
 /* ========= 基本の設定 ========= */
-const APP_VERSION = 'v1.2.0';
+const APP_VERSION = 'v1.3.0';
 const LANES = 6;
 const KEYS = ['KeyS','KeyD','KeyF','KeyJ','KeyK','KeyL'];
 const KEY_LABELS = ['S','D','F','J','K','L'];
@@ -119,15 +125,15 @@ const LEAD_IN = 3;                          // 曲が始まる前の待ち（秒
 const SCALES = {major:[0,2,4,5,7,9,11], minor:[0,2,3,5,7,8,10], penta:[0,2,4,7,9]};
 
 const SONGS = [
-  {id:'aurora', title:'Aurora Drive', bpm:124, root:57, scale:'minor', prog:[0,5,2,6], seed:1107, color:'#4fe6ff', lead:'square',   levels:[5,13,22]},
-  {id:'petal',  title:'Petal Signal', bpm:138, root:62, scale:'major', prog:[0,4,5,3], seed:2203, color:'#ff7ac8', lead:'triangle', levels:[7,15,25]},
-  {id:'nebula', title:'Nebula Rush',  bpm:156, root:52, scale:'minor', prog:[0,6,5,6], seed:3301, color:'#a98bff', lead:'sawtooth', levels:[9,18,28]},
+  {id:'aurora', level:0.9, inst:{lead:'supersaw',bass:'synth',  pad:'strings',kit:'e808'}, title:'Aurora Drive', bpm:124, root:57, scale:'minor', prog:[0,5,2,6], seed:1107, color:'#4fe6ff', lead:'square',   levels:[5,13,22]},
+  {id:'petal', level:1.3, inst:{lead:'glock',   bass:'upright',pad:'epiano', kit:'soft'},  title:'Petal Signal', bpm:138, root:62, scale:'major', prog:[0,4,5,3], seed:2203, color:'#ff7ac8', lead:'triangle', levels:[7,15,25]},
+  {id:'nebula', level:0.95, inst:{lead:'pluck',   bass:'fm',     pad:'choir',  kit:'club'}, title:'Nebula Rush',  bpm:156, root:52, scale:'minor', prog:[0,6,5,6], seed:3301, color:'#a98bff', lead:'sawtooth', levels:[9,18,28]},
   // v1.1.0 で追加した明るい曲。style: arp=きらきらのアルペジオ clap=手拍子 bass=ベースの動き swing=跳ねるリズム drums='taiko'=和太鼓風 vib=笛のような揺れ
-  {id:'candy',   title:'Candy Hop',        bpm:150, root:60, scale:'major', prog:[0,5,3,4], seed:4409, color:'#ffb347', lead:'square',   levels:[6,14,24], style:{arp:true,clap:true,bass:'pump'}},
-  {id:'parade',  title:'Sunny Parade',     bpm:126, root:65, scale:'major', prog:[0,3,4,3], seed:5501, color:'#ffe14d', lead:'sawtooth', levels:[4,12,21], style:{swing:.33,clap:true,bass:'bounce'}},
-  {id:'lantern', title:'Lantern Festival', bpm:144, root:62, scale:'penta', prog:[0,3,1,4], seed:6607, color:'#ff6b4a', lead:'triangle', levels:[7,16,26], style:{drums:'taiko',vib:true,clap:true}},
+  {id:'candy', inst:{lead:'chip',    bass:'chip',   pad:'chip',   kit:'chip'},   title:'Candy Hop',        bpm:150, root:60, scale:'major', prog:[0,5,3,4], seed:4409, color:'#ffb347', lead:'square',   levels:[6,14,24], style:{arp:true,clap:true,bass:'pump'}},
+  {id:'parade', level:0.9, inst:{lead:'brass',   bass:'tuba',   pad:'organ',  kit:'march'},  title:'Sunny Parade',     bpm:126, root:65, scale:'major', prog:[0,3,4,3], seed:5501, color:'#ffe14d', lead:'sawtooth', levels:[4,12,21], style:{swing:.33,clap:true,bass:'bounce'}},
+  {id:'lantern', level:0.8, inst:{lead:'flute',   bass:'koto',   pad:'sho',    kit:'taiko'}, title:'Lantern Festival', bpm:144, root:62, scale:'penta', prog:[0,3,1,4], seed:6607, color:'#ff6b4a', lead:'triangle', levels:[7,16,26], style:{drums:'taiko',vib:true,clap:true}},
   // v1.2.0: アニメ主題歌風。速いテンポ・王道進行（IV→V→iii→vi）・サビで和音の刻み・最後のサビで半音上げる転調。stab=和音の刻み keyUp=転調の半音数
-  {id:'brave',   title:'Brave Horizon',    bpm:176, root:64, scale:'major', prog:[3,4,2,5], seed:7717, color:'#5ef0a0', lead:'sawtooth', levels:[8,17,29], style:{clap:true,bass:'pump',stab:true,keyUp:1}},
+  {id:'brave', level:0.95, inst:{lead:'guitar',  bass:'pick',   pad:'strings',kit:'rock'},   title:'Brave Horizon',    bpm:176, root:64, scale:'major', prog:[3,4,2,5], seed:7717, color:'#5ef0a0', lead:'sawtooth', levels:[8,17,29], style:{clap:true,bass:'pump',stab:true,keyUp:1}},
 ];
 const DIFFS = [
   // gap=ノートの最小間隔(拍) hold=長押しにする音の長さ(拍) chord=同時押しの確率 w=幅1/2/3の割合 fill=ドラムに合わせて足す割合
@@ -301,7 +307,7 @@ function buildSong(song, diff){
 }
 
 /* ========= 音 ========= */
-let actx=null, master=null, sfxBus=null, comp=null, noiseBuf=null;
+let actx=null, master=null, sfxBus=null, comp=null, noiseBuf=null, preview=null;
 function initAudio(){
   if(actx)return;
   actx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
@@ -316,7 +322,7 @@ function newMaster(){ // 前の曲の残りの音を切る
   if(master){try{master.disconnect();}catch(e){}}
   master=actx.createGain();master.connect(comp);applyVolume();
 }
-function applyVolume(){if(!actx)return;master.gain.value=settings.vol;sfxBus.gain.value=settings.hvol;}
+function applyVolume(){if(!actx)return;master.gain.value=settings.vol*(S.song.level||1);sfxBus.gain.value=settings.hvol;if(preview)preview.vol.gain.value=settings.vol*(preview.song.level||1);}
 const mf=m=>440*Math.pow(2,(m-69)/12);
 function noise(t,dur,f,type,vol,dest){
   const s=actx.createBufferSource();s.buffer=noiseBuf;
@@ -337,21 +343,145 @@ function tone(t,m,dur,type,vol,cut,att,dest,vib){
   g.gain.setValueAtTime(vol,t+Math.max(att,dur-.05));g.gain.exponentialRampToValueAtTime(.0001,t+dur+.08);
   o.connect(fl).connect(g).connect(dest||master);o.start(t);o.stop(t+dur+.1);
 }
-function playEv(e,t){
-  switch(e.k){
-    case 'kick':{const o=actx.createOscillator(),g=actx.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(42,t+.12);g.gain.setValueAtTime(.9,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(master);o.start(t);o.stop(t+.32);break;}
-    case 'snare':{const v=e.v||1;noise(t,.18,1800,'highpass',.45*v);const o=actx.createOscillator(),g=actx.createGain();o.type='triangle';o.frequency.value=190;g.gain.setValueAtTime(.25*v,t);g.gain.exponentialRampToValueAtTime(.001,t+.08);o.connect(g).connect(master);o.start(t);o.stop(t+.1);break;}
-    case 'hat':noise(t,.045,7500,'highpass',.12*(e.v||1));break;
-    case 'crash':noise(t,1.2,5000,'highpass',.2);break;
-    case 'bass':tone(t,e.m,e.d,'sawtooth',.22,650);break;
-    case 'lead':tone(t,e.m,e.d,e.w,e.w==='triangle'?.2:.1,e.w==='sawtooth'?2400:3200,0,master,e.vib);break;
-    case 'pad':tone(t,e.m,e.d,'sawtooth',.03,1100,.15);break;
-    case 'clap':{const v=e.v||1;[0,.012,.024].forEach(o=>noise(t+o,.09,1400,'bandpass',.5*v));break;}
-    case 'arp':tone(t,e.m,e.d,'square',.045,4200,.003);break;
-    case 'stab':tone(t,e.m,e.d,'triangle',.07,3000,.003);break;
-    case 'tom':{const v=e.v||1,o=actx.createOscillator(),g=actx.createGain();o.frequency.setValueAtTime(e.f*1.6,t);o.frequency.exponentialRampToValueAtTime(e.f,t+.06);g.gain.setValueAtTime(.85*v,t);g.gain.exponentialRampToValueAtTime(.001,t+.45);o.connect(g).connect(master);o.start(t);o.stop(t+.47);break;}
-    case 'rim':noise(t,.03,3200,'bandpass',.5*(e.v||1));break;
+/* ---- 楽器 ----
+   o=重ねる波 [種類,高さの倍率,音量,ずらし(セント)]  cut=こもり具合(Hz)  from=立ち上がりの明るさ
+   att=立ち上がり(秒)  decay=この秒数で減っていく打楽器型（無ければ伸ばす型）  fm=[倍率,深さ] 金属的な響き */
+const VOICES={
+  lead:{
+    supersaw:{o:[['sawtooth',1,1,-11],['sawtooth',1,1,11],['square',.5,.5,0]],cut:3200,vol:.065},
+    glock:{o:[['sine',2,1,0]],fm:[3.5,1.4],decay:.7,cut:12000,vol:.28},
+    pluck:{o:[['sawtooth',1,1,0],['square',2,.35,0]],from:6500,cut:900,decay:.45,vol:.3},
+    chip:{o:[['square',1,1,0]],cut:9000,vol:.075},
+    brass:{o:[['sawtooth',1,1,-6],['sawtooth',1,1,6]],from:500,cut:2800,att:.045,vol:.095},
+    flute:{o:[['sine',1,1,0],['triangle',2,.14,0]],cut:5000,att:.05,vib:true,breath:.09,vol:.23},
+    guitar:{o:[['sawtooth',1,1,0],['square',1,.6,9]],drive:true,cut:2600,vol:.07},
+  },
+  bass:{
+    synth:{o:[['sawtooth',1,1,0],['square',.5,.7,0]],cut:700,vol:.15},
+    upright:{o:[['triangle',1,1,0],['sine',2,.35,0]],cut:1100,decay:.55,vol:.48},
+    fm:{o:[['sine',1,1,0]],fm:[1,3.5],cut:2500,decay:.35,vol:.42},
+    chip:{o:[['triangle',1,1,0]],cut:9000,vol:.3},
+    tuba:{o:[['sawtooth',1,.6,0],['sine',1,1,0]],from:150,cut:500,att:.03,vol:.22},
+    koto:{o:[['triangle',2,1,0],['sawtooth',2,.35,0]],from:4000,cut:600,decay:.45,vol:.4},
+    pick:{o:[['sawtooth',1,1,0],['square',2,.4,0]],from:3000,cut:550,vol:.15},
+  },
+  pad:{
+    strings:{o:[['sawtooth',1,1,-8],['sawtooth',1,1,8]],cut:1200,att:.2,vol:.022},
+    epiano:{o:[['sine',1,1,0]],fm:[1,1.3],cut:4000,decay:1.7,vol:.085},
+    choir:{o:[['triangle',1,1,-13],['triangle',1,1,13]],cut:900,att:.35,vol:.045},
+    chip:{o:[['square',1,1,0]],cut:2200,vol:.016},
+    organ:{o:[['sine',1,1,0],['sine',2,.55,0],['sine',3,.3,0]],cut:5000,att:.03,vol:.032},
+    sho:{o:[['triangle',2,1,0],['sine',3,.45,5]],cut:3500,att:.45,vol:.028},
+  },
+  extra:{
+    arp:{o:[['square',1,1,0]],cut:4500,decay:.12,vol:.06},
+    stab:{o:[['triangle',1,1,0]],fm:[2,.8],cut:5000,decay:.3,vol:.085},
+  },
+};
+// ドラム一式: kick=[始めの高さ,終わりの高さ,長さ,音量,波] snare=[こし周波数,長さ,音量,胴の高さ] hat=[周波数,長さ,音量,こし方]
+const KITS={
+  e808:{kick:[120,38,.48,1],     snare:[1100,.15,.42,170], hat:[9500,.03,.12,'highpass']},
+  soft:{kick:[110,52,.2,.6],     snare:[3200,.08,.28,0],   hat:[7800,.05,.14,'bandpass']},
+  club:{kick:[220,44,.3,1],      snare:[2200,.2,.45,200],  hat:[8500,.07,.11,'highpass']},
+  chip:{kick:[180,40,.11,.5,'square'],snare:[2600,.07,.5,0,'bandpass'],hat:[11000,.02,.13,'highpass']},
+  march:{kick:[100,55,.26,.85],  snare:[2600,.1,.4,230,0,true], hat:[6000,.04,.09,'highpass']},
+  rock:{kick:[170,48,.3,1],      snare:[1500,.25,.5,180],  hat:[6500,.06,.12,'highpass']},
+  taiko:{kick:[150,42,.3,.9],    snare:[1800,.18,.45,190], hat:[7500,.045,.12,'highpass']},
+};
+const DRIVE=(()=>{const c=new Float32Array(257);for(let i=0;i<257;i++){const x=i/128-1;c[i]=Math.tanh(3.5*x);}return c;})();
+function synth(p,t,m,dur,dest,vib){
+  const f=mf(m), att=p.att||.006;
+  const fl=actx.createBiquadFilter(), g=actx.createGain();
+  fl.type='lowpass';
+  if(p.from){fl.frequency.setValueAtTime(p.from,t);fl.frequency.exponentialRampToValueAtTime(p.cut,t+(p.att?att*2:.14));}
+  else fl.frequency.value=p.cut;
+  const end=p.decay?t+Math.max(.06,Math.min(p.decay,dur+.25)):t+dur+.08;
+  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(p.vol,t+att);
+  if(!p.decay)g.gain.setValueAtTime(p.vol,t+Math.max(att,dur-.05));
+  g.gain.exponentialRampToValueAtTime(.0001,end);
+  const run=o=>{o.start(t);o.stop(end+.02);};
+  let lfo=null;
+  if((vib||p.vib)&&dur>.25){
+    const l=actx.createOscillator();lfo=actx.createGain();l.frequency.value=5.5;
+    lfo.gain.setValueAtTime(0,t);lfo.gain.linearRampToValueAtTime(18,t+Math.min(.3,dur*.6));
+    l.connect(lfo);run(l);
   }
+  let input=fl;
+  if(p.drive){const ws=actx.createWaveShaper();ws.curve=DRIVE;ws.connect(fl);input=ws;}
+  p.o.forEach(([type,ratio,level,det])=>{
+    const o=actx.createOscillator(),og=actx.createGain();
+    o.type=type;o.frequency.value=f*ratio;o.detune.value=det;og.gain.value=level;
+    if(lfo)lfo.connect(o.detune);
+    if(p.fm){
+      const md=actx.createOscillator(),mg=actx.createGain();md.frequency.value=f*ratio*p.fm[0];
+      mg.gain.setValueAtTime(f*p.fm[1],t);mg.gain.exponentialRampToValueAtTime(Math.max(1,f*p.fm[1]*.08),end);
+      md.connect(mg).connect(o.frequency);run(md);
+    }
+    o.connect(og).connect(input);run(o);
+  });
+  fl.connect(g).connect(dest);
+  if(p.breath)noise(t,Math.min(.14,dur),f*3,'bandpass',p.breath,dest);
+}
+function drumTone(t,from,to,dur,vol,type,dest){
+  const o=actx.createOscillator(),g=actx.createGain();o.type=type||'sine';
+  o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(to,t+Math.min(.12,dur*.5));
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g).connect(dest);o.start(t);o.stop(t+dur+.02);
+}
+// inst=曲の楽器の割り当て、out=音の出口（ゲームと試し聞きで別にする）
+function playEv(e,t,inst,out){
+  out=out||master;
+  const kit=KITS[inst.kit];
+  switch(e.k){
+    case 'kick':{const [a,b,d,v,type]=kit.kick;drumTone(t,a,b,d,.9*v,type,out);break;}
+    case 'snare':{
+      const v=e.v||1,[f,d,vol,body,type,roll]=kit.snare;
+      noise(t,d,f,type||'highpass',vol*v,out);
+      if(body)drumTone(t,body,body*.8,.09,.25*v,'triangle',out);
+      if(roll)noise(t+.045,.06,f,'highpass',vol*v*.5,out); // 小太鼓の二度打ち
+      break;
+    }
+    case 'hat':{const [f,d,vol,type]=kit.hat;noise(t,d,f,type,vol*(e.v||1),out);break;}
+    case 'crash':noise(t,1.2,5000,'highpass',.2,out);break;
+    case 'clap':{const v=e.v||1;[0,.012,.024].forEach(o=>noise(t+o,.09,1400,'bandpass',.5*v,out));break;}
+    case 'tom':{const v=e.v||1;drumTone(t,e.f*1.6,e.f,.45,.85*v,'sine',out);break;}
+    case 'rim':noise(t,.03,3200,'bandpass',.5*(e.v||1),out);break;
+    case 'bass':synth(VOICES.bass[inst.bass],t,e.m,e.d,out);break;
+    case 'lead':synth(VOICES.lead[inst.lead],t,e.m,e.d,out,e.vib);break;
+    case 'pad':synth(VOICES.pad[inst.pad],t,e.m,e.d,out);break;
+    case 'arp':synth(VOICES.extra.arp,t,e.m,e.d,out);break;
+    case 'stab':synth(VOICES.extra.stab,t,e.m,e.d,out);break;
+  }
+}
+
+/* ---- 曲選びの試し聞き（最初のサビを12秒） ---- */
+const PREVIEW_SEC=12;
+function startPreview(song){
+  stopPreview();
+  initAudio();actx.resume();
+  const chart=buildSong(song,DIFFS[0]);
+  const from=LEAD_IN+12*chart.bar;   // 前奏4小節＋A 8小節のあと＝最初のサビ
+  const vol=actx.createGain(),fade=actx.createGain();
+  vol.gain.value=settings.vol*(song.level||1);fade.connect(vol).connect(comp);
+  const start=actx.currentTime+.08;
+  fade.gain.setValueAtTime(1,start+PREVIEW_SEC-1.5);fade.gain.linearRampToValueAtTime(.0001,start+PREVIEW_SEC);
+  preview={song,vol,bus:fade,start,from,i:0,ev:chart.ev.filter(e=>e.t>=from-1e-6&&e.t<from+PREVIEW_SEC)};
+  preview.timer=setInterval(previewTick,25);
+  previewTick();
+}
+function previewTick(){ // 少し先の分だけを予約する（一度に全部作ると端末が詰まる）
+  const p=preview;if(!p)return;
+  const ahead=actx.currentTime+.25;
+  while(p.i<p.ev.length&&p.start+p.ev[p.i].t-p.from<ahead){
+    const e=p.ev[p.i++];playEv(e,Math.max(actx.currentTime,p.start+e.t-p.from),p.song.inst,p.bus);
+  }
+  if(actx.currentTime>p.start+PREVIEW_SEC+.2){stopPreview();renderMenu();}
+}
+function stopPreview(){
+  if(!preview)return;
+  clearInterval(preview.timer);
+  try{preview.vol.disconnect();}catch(e){}
+  preview=null;
 }
 function sfx(kind){
   if(!actx||settings.hvol<=0)return;
@@ -389,12 +519,13 @@ function sched(){
   if(S.mode!=='play'||!S.chart)return;
   const ahead=actx.currentTime+0.25, ev=S.chart.ev;
   while(S.evIdx<ev.length&&S.startAt+ev[S.evIdx].t<ahead){
-    const e=ev[S.evIdx++];playEv(e,Math.max(actx.currentTime,S.startAt+e.t));
+    const e=ev[S.evIdx++];playEv(e,Math.max(actx.currentTime,S.startAt+e.t),S.song.inst);
   }
 }
 setInterval(sched,25);
 
 function startGame(){
+  stopPreview();
   initAudio();
   actx.resume();
   newMaster();
@@ -417,6 +548,7 @@ function resumeGame(){
   actx.resume().then(()=>{S.mode='play';});
 }
 function quitGame(){
+  stopPreview();
   if(actx){newMaster();actx.resume();}
   S.mode='title';S.chart=null;S.notes=[];showScreen('title');renderMenu();
 }
@@ -741,8 +873,9 @@ function touchEnd(e){
 cv.addEventListener('touchend',touchEnd,{passive:false});
 cv.addEventListener('touchcancel',touchEnd,{passive:false});
 cv.addEventListener('mousedown',e=>{if(S.mode==='play'&&inPauseBtn(e.clientX,e.clientY))pauseGame();});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseGame();});
-addEventListener('blur',()=>pauseGame());
+function leaveScreen(){if(preview){stopPreview();renderMenu();}pauseGame();}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)leaveScreen();});
+addEventListener('blur',leaveScreen);
 
 /* ========= 画面 ========= */
 function showScreen(id){for(const s of ['title','pause','result'])document.getElementById(s).classList.toggle('hidden',s!==id);}
@@ -751,10 +884,12 @@ function renderMenu(){
   SONGS.forEach(s=>{
     const b=bests[s.id+':'+S.diff.key];
     const el=document.createElement('div');
-    el.className='song'+(s===S.song?' sel':'');el.style.setProperty('--c',s.color);
-    el.innerHTML=`<div class="dot"></div><div><div class="nm">${s.title}</div><div class="meta">BPM ${s.bpm}</div></div>
+    const playing=preview&&preview.song===s;
+    el.className='song'+(s===S.song?' sel':'')+(playing?' playing':'');el.style.setProperty('--c',s.color);
+    el.innerHTML=`<div class="dot"></div><div><div class="nm">${s.title}</div><div class="meta">BPM ${s.bpm}${playing?' ・ <span class="np">♪ 試し聞き中</span>':''}</div></div>
       <div class="best">${b?`BEST ${String(b.score).padStart(7,'0')}<br>${b.rank}${b.ap?' ・ AP':b.fc?' ・ FC':''}`:'未プレイ'}</div>`;
-    el.onclick=()=>{S.song=s;renderMenu();};
+    // 曲を押すと試し聞き。鳴っている曲をもう一度押すと止まる
+    el.onclick=()=>{S.song=s;if(preview&&preview.song===s)stopPreview();else startPreview(s);renderMenu();};
     songs.appendChild(el);
   });
   const diffs=document.getElementById('diffs');diffs.innerHTML='';
