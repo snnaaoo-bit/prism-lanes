@@ -27,7 +27,10 @@ PERFECT ±50ms / GREAT ±100ms / GOOD ±150ms / それより外は MISS。
 
 ## 中身
 
-- `SONGS`: 曲（BPM・調・和音の進行・乱数の種）。種が同じなら毎回同じ曲と譜面
+- `SONGS`: 曲（BPM・調・和音の進行・乱数の種・曲調 `style`）。種が同じなら毎回同じ曲と譜面
+  - 曲: Aurora Drive / Petal Signal / Nebula Rush / Candy Hop / Sunny Parade / Lantern Festival
+  - `style`: `arp` アルペジオ、`clap` 手拍子、`bass` 'pump'・'bounce'、`swing` 跳ね（0〜0.5）、`drums:'taiko'` 和太鼓風、`vib` 笛のような揺れ
+- EASY はノートがゆっくり流れる（`DIFFS` の `spd`）
 - `DIFFS`: 難易度ごとの譜面の作り方（最小間隔・長押しの割合・同時押し・幅・ドラムから足す割合）
 - 譜面はメロディ＋ドラムから自動で作る。レーンは音の高さで決める
 - 時刻はすべて音の時計（`AudioContext.currentTime`）が基準。`settings.offset` で補正

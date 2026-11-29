@@ -109,26 +109,30 @@ kbd{display:inline-block;min-width:1.4em;text-align:center;padding:0 5px;border-
 <script>
 'use strict';
 /* ========= 基本の設定 ========= */
-const APP_VERSION = 'v1.0.0';
+const APP_VERSION = 'v1.1.0';
 const LANES = 6;
 const KEYS = ['KeyS','KeyD','KeyF','KeyJ','KeyK','KeyL'];
 const KEY_LABELS = ['S','D','F','J','K','L'];
 const FLICK_KEYS = ['Space','ArrowUp'];
 const WIN = {P:0.050, G:0.100, D:0.150};   // 判定幅（秒）PERFECT / GREAT / GOOD
 const LEAD_IN = 3;                          // 曲が始まる前の待ち（秒）
-const SCALES = {major:[0,2,4,5,7,9,11], minor:[0,2,3,5,7,8,10]};
+const SCALES = {major:[0,2,4,5,7,9,11], minor:[0,2,3,5,7,8,10], penta:[0,2,4,7,9]};
 
 const SONGS = [
   {id:'aurora', title:'Aurora Drive', bpm:124, root:57, scale:'minor', prog:[0,5,2,6], seed:1107, color:'#4fe6ff', lead:'square',   levels:[5,13,22]},
   {id:'petal',  title:'Petal Signal', bpm:138, root:62, scale:'major', prog:[0,4,5,3], seed:2203, color:'#ff7ac8', lead:'triangle', levels:[7,15,25]},
   {id:'nebula', title:'Nebula Rush',  bpm:156, root:52, scale:'minor', prog:[0,6,5,6], seed:3301, color:'#a98bff', lead:'sawtooth', levels:[9,18,28]},
+  // v1.1.0 で追加した明るい曲。style: arp=きらきらのアルペジオ clap=手拍子 bass=ベースの動き swing=跳ねるリズム drums='taiko'=和太鼓風 vib=笛のような揺れ
+  {id:'candy',   title:'Candy Hop',        bpm:150, root:60, scale:'major', prog:[0,5,3,4], seed:4409, color:'#ffb347', lead:'square',   levels:[6,14,24], style:{arp:true,clap:true,bass:'pump'}},
+  {id:'parade',  title:'Sunny Parade',     bpm:126, root:65, scale:'major', prog:[0,3,4,3], seed:5501, color:'#ffe14d', lead:'sawtooth', levels:[4,12,21], style:{swing:.33,clap:true,bass:'bounce'}},
+  {id:'lantern', title:'Lantern Festival', bpm:144, root:62, scale:'penta', prog:[0,3,1,4], seed:6607, color:'#ff6b4a', lead:'triangle', levels:[7,16,26], style:{drums:'taiko',vib:true,clap:true}},
 ];
 const DIFFS = [
   // gap=ノートの最小間隔(拍) hold=長押しにする音の長さ(拍) chord=同時押しの確率 w=幅1/2/3の割合 fill=ドラムに合わせて足す割合
-  // holdP=1拍以上の音を長押しにする確率 off=裏拍にもノートを足す確率
-  {key:'easy',   name:'EASY',   color:'#5be07a', gap:1.0,  hold:1.0, holdP:.3,  chord:0,    w:[.45,.40,.15], jit:0, fill:0,   off:0},
-  {key:'normal', name:'NORMAL', color:'#4fb4ff', gap:0.5,  hold:1.0, holdP:.3,  chord:.18,  w:[.65,.28,.07], jit:1, fill:.45, off:0},
-  {key:'hard',   name:'HARD',   color:'#ff5a7a', gap:0.25, hold:1.0, holdP:.3,  chord:.35,  w:[.82,.18,0],   jit:1, fill:1,   off:.55},
+  // holdP=1拍以上の音を長押しにする確率 off=裏拍にもノートを足す確率 spd=ノートの流れる速さの倍率（設定の速さに掛ける）
+  {key:'easy',   name:'EASY',   color:'#5be07a', gap:1.0,  hold:1.0, holdP:.3,  chord:0,    w:[.45,.40,.15], jit:0, fill:0,   off:0,   spd:0.7},
+  {key:'normal', name:'NORMAL', color:'#4fb4ff', gap:0.5,  hold:1.0, holdP:.3,  chord:.18,  w:[.65,.28,.07], jit:1, fill:.45, off:0,   spd:1},
+  {key:'hard',   name:'HARD',   color:'#ff5a7a', gap:0.25, hold:1.0, holdP:.3,  chord:.35,  w:[.82,.18,0],   jit:1, fill:1,   off:.55, spd:1},
 ];
 
 /* ========= 小道具 ========= */
@@ -143,8 +147,11 @@ const TPL_A = [[0,4,8,12],[0,6,8,12],[0,4,6,8,12],[0,8,12],[0,3,6,8,12],[0,4,8,1
 const TPL_B = [[0,2,4,6,8,12],[0,3,6,8,10,12,14],[0,4,6,8,10,12],[0,2,4,8,10,12,14],[0,3,6,10,12],[0,4,6,8,12,14]];
 const TPL_END = [[0,4,8],[0,8],[0,2,4,8]];
 
-function genPhrase(rng, tpls, prog, lift){
-  const bars=[]; let prev=9+lift;
+// n=音階の音の数（7音なら従来どおり。5音のペンタトニックでも同じ高さの幅になるよう割合で換算）
+function genPhrase(rng, tpls, prog, lift, n){
+  n=n||7;
+  const lo=Math.round(3*n/7)+lift, hi=Math.round(16*n/7)+lift;
+  const bars=[]; let prev=Math.round(9*n/7)+lift;
   for(let b=0;b<8;b++){
     const end=(b===3||b===7);
     const tpl=end?pick(rng,TPL_END):pick(rng,tpls);
@@ -156,12 +163,12 @@ function genPhrase(rng, tpls, prog, lift){
       let deg;
       if(st%8===0){ // 強拍は和音の音
         const cands=[];
-        for(let o=-1;o<=3;o++)for(const c of [0,2,4]){const d=chord+c+7*o;if(d>=3+lift&&d<=16+lift)cands.push(d);}
+        for(let o=-1;o<=3;o++)for(const c of [0,2,4]){const d=chord+c+n*o;if(d>=lo&&d<=hi)cands.push(d);}
         const target=prev+Math.round((rng()-0.5)*6);
         cands.sort((x,y)=>Math.abs(x-target)-Math.abs(y-target));
         deg=cands[0];
       }else{
-        deg=clamp(prev+pick(rng,[-2,-1,-1,1,1,2,0,3,-3]),3+lift,16+lift);
+        deg=clamp(prev+pick(rng,[-2,-1,-1,1,1,2,0,3,-3]),lo,hi);
       }
       prev=deg;
       notes.push({st,len,deg,end:end&&i===tpl.length-1});
@@ -173,9 +180,11 @@ function genPhrase(rng, tpls, prog, lift){
 
 function buildSong(song, diff){
   const rng=mulberry32(song.seed);
-  const spb=60/song.bpm, bar=spb*4, s16=spb/4, sc=SCALES[song.scale];
-  const dm=d=>song.root+12*Math.floor(d/7)+sc[((d%7)+7)%7];
-  const A=genPhrase(rng,TPL_A,song.prog,0), B=genPhrase(rng,TPL_B,song.prog,2);
+  const spb=60/song.bpm, bar=spb*4, s16=spb/4, sc=SCALES[song.scale], N=sc.length;
+  const st=song.style||{}, taiko=st.drums==='taiko', sw=(st.swing||0)*s16;
+  const dm=d=>song.root+12*Math.floor(d/N)+sc[((d%N)+N)%N];
+  const liftB=Math.round(2*N/7), degLo=Math.round(3*N/7), degSpan=Math.round(16*N/7)+liftB-degLo;
+  const A=genPhrase(rng,TPL_A,song.prog,0,N), B=genPhrase(rng,TPL_B,song.prog,liftB,N);
   const layout=[];
   for(let i=0;i<4;i++)layout.push(['I',i]);
   for(const s of 'ABAB')for(let i=0;i<8;i++)layout.push([s,i]);
@@ -184,37 +193,49 @@ function buildSong(song, diff){
   const ev=[], mel=[], kicks=[], drums=[]; let outroT=0;
   const E=(t,k,o)=>ev.push(Object.assign({t,k},o||{}));
   layout.forEach(([sec,i],bi)=>{
-    const t0=LEAD_IN+bi*bar, ch=song.prog[i%4], at=st=>t0+st*s16;
+    // swing: 裏の16分を少し後ろにずらして跳ねるリズムにする（0なら従来どおり）
+    const ch=song.prog[i%4], t0=LEAD_IN+bi*bar, at=s=>t0+s*s16+(s%2?sw:0);
     const pad=(t,c,d)=>[0,2,4].forEach(o=>E(t,'pad',{m:dm(c+o)-12,d:d||bar}));
+    // 和太鼓風の曲は、キックの代わりに低い太鼓、スネアの代わりに高い太鼓＋ふちを叩く音
+    const kick=t=>taiko?E(t,'tom',{f:85}):E(t,'kick');
+    const snare=(t,v)=>{if(taiko){E(t,'tom',{f:150,v:v||1});E(t,'rim',{v:v||1});}else E(t,'snare',v?{v}:undefined);};
+    const hat=(t,v)=>taiko?E(t,'rim',{v:(v||1)*.35}):E(t,'hat',v?{v}:undefined);
     if(sec==='I'){
-      (i<2?[0,8]:[0,4,8,12]).forEach(st=>{E(at(st),'kick');kicks.push(at(st));});
-      if(i>=2)for(let st=2;st<16;st+=4)E(at(st),'hat');
-      if(i===3)[12,13,14,15].forEach(st=>E(at(st),'snare',{v:.4+(st-12)*.15}));
+      (i<2?[0,8]:[0,4,8,12]).forEach(s=>{kick(at(s));kicks.push(at(s));});
+      if(i>=2)for(let s=2;s<16;s+=4)hat(at(s));
+      if(i===3)[12,13,14,15].forEach(s=>snare(at(s),.4+(s-12)*.15));
       if(i>=2){E(at(0),'bass',{m:dm(ch)-24,d:bar*.48});E(at(8),'bass',{m:dm(ch)-24,d:bar*.48});}
       pad(t0,ch);
     }else if(sec==='A'||sec==='B'){
       if(i===0)E(t0,'crash');
-      [0,4,8,12].forEach(st=>E(at(st),'kick'));
-      if(sec==='B')E(at(10),'kick');
-      [4,12].forEach(st=>E(at(st),'snare'));
-      [0,4,8,12].concat(sec==='B'?[10]:[]).forEach(st=>drums.push({t:at(st),sec}));
-      [2,6,14].forEach(st=>drums.push({t:at(st),sec,off:true}));
-      if(sec==='A')for(let st=0;st<16;st+=2)E(at(st),'hat',{v:st%4?1:.6});
-      else for(let st=0;st<16;st++)E(at(st),'hat',{v:st%2?.8:.45});
-      if(sec==='A')[0,4,8,12].forEach(st=>E(at(st),'bass',{m:dm(ch)-24,d:spb*.9}));
-      else for(let st=0;st<16;st+=2)E(at(st),'bass',{m:dm(ch)-24+(st%4?12:0),d:s16*1.8});
+      [0,4,8,12].forEach(s=>kick(at(s)));
+      if(sec==='B')kick(at(10));
+      [4,12].forEach(s=>snare(at(s)));
+      if(st.clap)[4,12].forEach(s=>E(at(s),'clap'));
+      [0,4,8,12].concat(sec==='B'?[10]:[]).forEach(s=>drums.push({t:at(s),sec}));
+      [2,6,14].forEach(s=>drums.push({t:at(s),sec,off:true}));
+      if(sec==='A')for(let s=0;s<16;s+=2)hat(at(s),s%4?1:.6);
+      else for(let s=0;s<16;s++)hat(at(s),s%2?.8:.45);
+      const root=dm(ch)-24, fifth=dm(ch+4)-24;
+      if(st.bass==='pump')for(let s=0;s<16;s+=2)E(at(s),'bass',{m:root+(s%4?12:0),d:s16*1.6});
+      else if(st.bass==='bounce')[[0,root],[3,fifth],[6,root+12],[8,root],[11,fifth],[14,root+12]].forEach(([s,m])=>E(at(s),'bass',{m,d:s16*1.7}));
+      else if(sec==='A')[0,4,8,12].forEach(s=>E(at(s),'bass',{m:root,d:spb*.9}));
+      else for(let s=0;s<16;s+=2)E(at(s),'bass',{m:root+(s%4?12:0),d:s16*1.8});
+      // アルペジオ: 和音の音を上下にきらきら鳴らす（A は8分、B は16分）
+      if(st.arp)for(let s=0;s<16;s+=(sec==='A'?2:1))E(at(s),'arp',{m:dm(ch+[0,2,4,N][s%4])+12,d:s16*.6});
       pad(t0,ch);
       (sec==='A'?A:B)[i].forEach(n=>{
         const t=at(n.st), d=n.len*s16;
-        E(t,'lead',{m:dm(n.deg),d:d*.92,w:song.lead});
+        E(t,'lead',{m:dm(n.deg),d:d*.92,w:song.lead,vib:st.vib});
         mel.push({t,dur:d,deg:n.deg,end:n.end,st:n.st});
       });
     }else if(i===0){
       outroT=t0;
-      E(t0,'crash');E(t0,'kick');
+      E(t0,'crash');kick(t0);
+      if(st.clap)E(t0,'clap');
       E(t0,'bass',{m:dm(song.prog[0])-24,d:bar*1.5});
       pad(t0,song.prog[0],bar*1.8);
-      E(t0,'lead',{m:dm(song.prog[0]+7),d:bar*1.2,w:song.lead});
+      E(t0,'lead',{m:dm(song.prog[0]+N),d:bar*1.2,w:song.lead,vib:st.vib});
     }
   });
   ev.sort((a,b)=>a.t-b.t);
@@ -243,7 +264,7 @@ function buildSong(song, diff){
   });
   mel.forEach(m=>{
     if(m.t-last<minGap)return;
-    let lane=Math.round((m.deg-3)/15*5);
+    let lane=Math.round((m.deg-degLo)/degSpan*5); // 音が高いほど右のレーン
     if(d.jit)lane+=Math.floor(r2()*3)-1;
     let w=1+wpick(r2,d.w), type='tap', end=0;
     if(m.end){type='flick';w=Math.max(w,2);}
@@ -296,10 +317,15 @@ function noise(t,dur,f,type,vol,dest){
   const g=actx.createGain();g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
   s.connect(fl).connect(g).connect(dest||master);s.start(t,Math.random()*.5);s.stop(t+dur+.02);
 }
-function tone(t,m,dur,type,vol,cut,att,dest){
+function tone(t,m,dur,type,vol,cut,att,dest,vib){
   att=att||.008;
   const o=actx.createOscillator(),fl=actx.createBiquadFilter(),g=actx.createGain();
   o.type=type;o.frequency.value=mf(m);fl.type='lowpass';fl.frequency.value=cut;
+  if(vib&&dur>.25){ // 長い音だけ、笛のように揺らす
+    const l=actx.createOscillator(),lg=actx.createGain();l.frequency.value=5.5;
+    lg.gain.setValueAtTime(0,t);lg.gain.linearRampToValueAtTime(18,t+Math.min(.3,dur*.6));
+    l.connect(lg).connect(o.detune);l.start(t);l.stop(t+dur+.1);
+  }
   g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+att);
   g.gain.setValueAtTime(vol,t+Math.max(att,dur-.05));g.gain.exponentialRampToValueAtTime(.0001,t+dur+.08);
   o.connect(fl).connect(g).connect(dest||master);o.start(t);o.stop(t+dur+.1);
@@ -311,8 +337,12 @@ function playEv(e,t){
     case 'hat':noise(t,.045,7500,'highpass',.12*(e.v||1));break;
     case 'crash':noise(t,1.2,5000,'highpass',.2);break;
     case 'bass':tone(t,e.m,e.d,'sawtooth',.22,650);break;
-    case 'lead':tone(t,e.m,e.d,e.w,e.w==='triangle'?.2:.1,e.w==='sawtooth'?2400:3200);break;
+    case 'lead':tone(t,e.m,e.d,e.w,e.w==='triangle'?.2:.1,e.w==='sawtooth'?2400:3200,0,master,e.vib);break;
     case 'pad':tone(t,e.m,e.d,'sawtooth',.03,1100,.15);break;
+    case 'clap':{const v=e.v||1;[0,.012,.024].forEach(o=>noise(t+o,.09,1400,'bandpass',.5*v));break;}
+    case 'arp':tone(t,e.m,e.d,'square',.045,4200,.003);break;
+    case 'tom':{const v=e.v||1,o=actx.createOscillator(),g=actx.createGain();o.frequency.setValueAtTime(e.f*1.6,t);o.frequency.exponentialRampToValueAtTime(e.f,t+.06);g.gain.setValueAtTime(.85*v,t);g.gain.exponentialRampToValueAtTime(.001,t+.45);o.connect(g).connect(master);o.start(t);o.stop(t+.47);break;}
+    case 'rim':noise(t,.03,3200,'bandpass',.5*(e.v||1));break;
   }
 }
 function sfx(kind){
@@ -334,7 +364,8 @@ const store={
 const settings=Object.assign({speed:6,offset:0,vol:.8,hvol:.6},store.get(SKEY));
 let bests=store.get(BKEY);
 const saveSettings=()=>store.set(SKEY,settings);
-const visTime=()=>4.2/(0.6+settings.speed*0.2); // ノートが見えている秒数
+// ノートが見えている秒数。難易度の倍率が小さいほど長く見える（＝ゆっくり流れる）
+const visTime=()=>4.2/(0.6+settings.speed*0.2)/((S&&S.diff&&S.diff.spd)||1);
 
 /* ========= ゲームの状態 ========= */
 const S={mode:'title',song:SONGS[0],diff:DIFFS[1],chart:null,notes:[],evIdx:0,startAt:0,
@@ -361,7 +392,8 @@ function startGame(){
   newMaster();
   S.chart=buildSong(S.song,S.diff);
   S.notes=S.chart.notes;S.evIdx=0;
-  S.startAt=actx.currentTime+0.2;
+  // ノートが見えている秒数が曲頭の待ちより長いときは、その分だけ開始を遅らせる（最初のノートも奥から出てくるように）
+  S.startAt=actx.currentTime+0.2+Math.max(0,visTime()+0.5-LEAD_IN);
   S.cnt={P:0,G:0,D:0,M:0};S.sum=0;S.combo=0;S.maxCombo=0;S.fast=0;S.slow=0;S.popup=null;
   particles=[];rings=[];laneDown.fill(0);touches.clear();
   S.mode='play';showScreen(null);
@@ -640,7 +672,7 @@ function drawHud(now){
     }
   }
   // 最初の案内
-  if(now<LEAD_IN-0.3&&now>-1){
+  if(now<LEAD_IN-0.3){
     g.textAlign='center';g.textBaseline='middle';g.font='800 20px system-ui';g.fillStyle='rgba(255,255,255,.8)';
     g.fillText(isTouch?'レーンをタッチ／ピンクは上へはじく':'S D F  J K L ／ ピンクは Space',W/2,H*0.5);
   }
